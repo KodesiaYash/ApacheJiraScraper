@@ -1,0 +1,67 @@
+spring:
+  cloud:
+    function:
+      definition: processJiraIssues
+    stream:
+      kafka:
+        bindings:
+          processJiraIssues-in-0:
+            consumer:
+              ack-mode: MANUAL
+              start-offset: latest
+              enable-dlq: true
+              dlq-name: jira-issues-dlq
+              dlq-producer-properties:
+                configuration:
+                  key.serializer: org.apache.kafka.common.serialization.StringSerializer
+                  value.serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      bindings:
+        processJiraIssues-in-0:
+          destination: jira-issues
+          group: jira-issues-group
+          consumer:
+            max-attempts: 3
+            back-off-initial-interval: 1000
+            back-off-multiplier: 2.0
+
+  kafka:
+    consumer:
+      bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+      group-id: jira-issues-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.apache.jira.llmdata.datatransformworker.entity.model"
+    producer:
+      bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+  data:
+    mongodb:
+      host: ${MONGODB_HOST:localhost}
+      port: ${MONGODB_PORT:27017}
+      database: ${MONGODB_DATABASE:jira_issues_db}
+      auto-index-creation: true
+
+  webflux:
+    base-path: /api
+    static-path-pattern: /static/**
+
+jira:
+  api:
+    base-url: ${JIRA_API_URL:https://issues.apache.org/jira/rest/api/2}
+    timeout-ms: 5000
+    retry:
+      max-attempts: 3
+      backoff-ms: 1000
+
+app:
+  kafka:
+    topic-issues: jira-issues
+    dlq-topic: jira-issues-dlq
+  worker:
+    pool-size: 5
+    max-retries: 3
+    retry-delay-ms: 1000

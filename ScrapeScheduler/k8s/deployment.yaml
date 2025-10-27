@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scrape-scheduler
+  labels:
+    app: scrape-scheduler
+spec:
+  replicas: 1  # Single replica for Quartz to avoid duplicate job execution
+  selector:
+    matchLabels:
+      app: scrape-scheduler
+  strategy:
+    type: Recreate  # Ensures only one pod runs at a time during updates
+  template:
+    metadata:
+      labels:
+        app: scrape-scheduler
+    spec:
+      containers:
+      - name: scrape-scheduler
+        image: scrape-scheduler:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+        envFrom:
+        - configMapRef:
+            name: scrape-scheduler-config
+        - secretRef:
+            name: scrape-scheduler-secrets
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "512Mi"
+          limits:
+            cpu: "500m"
+            memory: "1024Mi"
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: 8080
+          initialDelaySeconds: 120
+          periodSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        startupProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 8080
+          failureThreshold: 30
+          periodSeconds: 10
+      restartPolicy: Always
